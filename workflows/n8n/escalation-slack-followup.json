@@ -1,0 +1,114 @@
+{
+  "name": "Support Escalation - Slack Follow-up",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "escalation-followup",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "name": "Webhook: Escalation Created",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [260, 300],
+      "notes": "Called by the FastAPI app's escalate_to_human tool via N8N_WEBHOOK_BASE_URL. Body: {conversation_id, contact_name, channel, reason, slack_message_ts}"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"channel\"]}}",
+              "operation": "equal",
+              "value2": "whatsapp"
+            }
+          ]
+        }
+      },
+      "name": "Is WhatsApp Escalation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "channel": "={{$env.SLACK_ESCALATION_CHANNEL}}",
+        "text": "=:telephone_receiver: High-priority WhatsApp escalation from {{$json[\"contact_name\"]}}. Reason: {{$json[\"reason\"]}}",
+        "otherOptions": {}
+      },
+      "name": "Slack: Priority Ping",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [700, 220],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_YOUR_N8N_SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 15,
+        "unit": "minutes"
+      },
+      "name": "Wait 15 Minutes",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [700, 380]
+    },
+    {
+      "parameters": {
+        "url": "={{$env.APP_BASE_URL}}/internal/tickets/status?conversation_id={{$json[\"conversation_id\"]}}",
+        "options": {}
+      },
+      "name": "Check If Still Unresolved",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [920, 380],
+      "notes": "Optional internal read-only status endpoint (not included by default — add one if you want SLA reminders)."
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "channel": "={{$env.SLACK_ESCALATION_CHANNEL}}",
+        "text": "=:hourglass_flowing_sand: Reminder: escalation for {{$json[\"contact_name\"]}} is still unresolved after 15 minutes.",
+        "otherOptions": {}
+      },
+      "name": "Slack: SLA Reminder",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1140, 380],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_YOUR_N8N_SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook: Escalation Created": {
+      "main": [[{ "node": "Is WhatsApp Escalation?", "type": "main", "index": 0 }]]
+    },
+    "Is WhatsApp Escalation?": {
+      "main": [
+        [{ "node": "Slack: Priority Ping", "type": "main", "index": 0 }],
+        [{ "node": "Wait 15 Minutes", "type": "main", "index": 0 }]
+      ]
+    },
+    "Wait 15 Minutes": {
+      "main": [[{ "node": "Check If Still Unresolved", "type": "main", "index": 0 }]]
+    },
+    "Check If Still Unresolved": {
+      "main": [[{ "node": "Slack: SLA Reminder", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "_note": "Exported without credentials by design. Import into n8n and attach your own Slack credential (see docs/setup.md). The 'Check If Still Unresolved' node points at an optional endpoint you can add; remove that branch if you don't need SLA reminders."
+}

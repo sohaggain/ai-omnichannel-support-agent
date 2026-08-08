@@ -1,0 +1,13 @@
+line-length = 130
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = [
+    "B008",  # FastAPI's `Depends()`-in-default-argument pattern is intentional and idiomatic.
+    "UP042", # `class X(str, enum.Enum)` is kept (not enum.StrEnum) for broad SQLAlchemy Enum compatibility.
+    "B905",  # zip() without strict= is fine here; paired sequences always come from the same query result.
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["E501"]

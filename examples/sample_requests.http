@@ -1,0 +1,67 @@
+### Health check
+GET http://localhost:8000/health
+
+
+### Website chat — simple question (should trigger RAG)
+POST http://localhost:8000/channels/website/chat
+Content-Type: application/json
+
+{
+  "session_id": "demo-session-1",
+  "display_name": "Rakib Hasan",
+  "email": "rakib@example.com",
+  "message": "What is your return policy?"
+}
+
+
+### Website chat — request for a human (should trigger escalate_to_human)
+POST http://localhost:8000/channels/website/chat
+Content-Type: application/json
+
+{
+  "session_id": "demo-session-2",
+  "message": "This is the third time I'm messaging about my broken order, I want to talk to a real person right now."
+}
+
+
+### Website chat — issue needing a ticket (should trigger create_support_ticket)
+POST http://localhost:8000/channels/website/chat
+Content-Type: application/json
+
+{
+  "session_id": "demo-session-3",
+  "email": "customer@example.com",
+  "message": "My order #48213 arrived damaged, I need a replacement."
+}
+
+
+### WhatsApp webhook verification (simulates Meta's handshake)
+GET http://localhost:8000/channels/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=YOUR_WHATSAPP_VERIFY_TOKEN&hub.challenge=1234567
+
+
+### WhatsApp inbound message webhook (simulated payload; a real request includes a valid X-Hub-Signature-256 header)
+POST http://localhost:8000/channels/whatsapp/webhook
+Content-Type: application/json
+X-Hub-Signature-256: sha256=REPLACE_WITH_COMPUTED_SIGNATURE
+
+{
+  "entry": [
+    {
+      "changes": [
+        {
+          "value": {
+            "contacts": [{ "wa_id": "8801xxxxxxxxx", "profile": { "name": "Test Customer" } }],
+            "messages": [
+              {
+                "from": "8801xxxxxxxxx",
+                "id": "wamid.TEST123",
+                "type": "text",
+                "text": { "body": "How long does shipping take?" }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

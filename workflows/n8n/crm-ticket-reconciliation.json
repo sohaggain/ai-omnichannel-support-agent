@@ -1,0 +1,90 @@
+{
+  "name": "CRM Ticket Reconciliation (Nightly)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 2 * * *" }]
+        }
+      },
+      "name": "Cron: 2 AM Daily",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [260, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{$env.APP_BASE_URL}}/internal/tickets/unmirrored",
+        "options": {}
+      },
+      "name": "Fetch Tickets Missing external_crm_id",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [480, 300],
+      "notes": "Optional read-only internal endpoint returning tickets where external_crm_id IS NULL and crm_provider != internal. Add this endpoint if you enable an external CRM after tickets already exist."
+    },
+    {
+      "parameters": {
+        "batchSize": 10,
+        "options": {}
+      },
+      "name": "Split In Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotApi",
+        "resource": "ticket",
+        "operation": "create",
+        "additionalFields": {
+          "subject": "={{$json[\"subject\"]}}",
+          "content": "={{$json[\"summary\"]}}"
+        }
+      },
+      "name": "HubSpot: Create Ticket",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [920, 220],
+      "credentials": {
+        "hubspotApi": {
+          "id": "REPLACE_WITH_YOUR_N8N_HUBSPOT_CREDENTIAL_ID",
+          "name": "HubSpot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{$env.APP_BASE_URL}}/internal/tickets/{{$json[\"id\"]}}/external-id",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [{ "name": "external_crm_id", "value": "={{$json[\"hubspot_ticket_id\"]}}" }]
+        }
+      },
+      "name": "Write Back external_crm_id",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1140, 220]
+    }
+  ],
+  "connections": {
+    "Cron: 2 AM Daily": {
+      "main": [[{ "node": "Fetch Tickets Missing external_crm_id", "type": "main", "index": 0 }]]
+    },
+    "Fetch Tickets Missing external_crm_id": {
+      "main": [[{ "node": "Split In Batches", "type": "main", "index": 0 }]]
+    },
+    "Split In Batches": {
+      "main": [[{ "node": "HubSpot: Create Ticket", "type": "main", "index": 0 }]]
+    },
+    "HubSpot: Create Ticket": {
+      "main": [[{ "node": "Write Back external_crm_id", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "_note": "Exported without credentials by design. This workflow is a documented example of how n8n can complement the app's built-in CRM mirroring (src/crm/service.py) for backfill/reconciliation scenarios — it is NOT required for normal operation, since new tickets are already mirrored synchronously at creation time."
+}
